@@ -38,6 +38,41 @@ jobs:
                         app_specific_url_scheme="classic-sim")
           (Path(os.environ["RUNNER_TEMP"]) / "simulator-only.json").write_text(json.dumps(config))
           PY
+      - name: Preflight simulator settings
+        shell: bash
+        run: |
+          set -euo pipefail
+          df -h .
+          git submodule status --recursive | tee "$RUNNER_TEMP/submodules.txt"
+          if grep -Eq '^[-+U]' "$RUNNER_TEMP/submodules.txt"; then
+            echo "::error::A Git submodule is missing or not at its pinned revision."
+            exit 1
+          fi
+          # Runner-only configuration. Never use these flags for a physical device.
+          cat >> .bazelrc <<'CI'
+          build --//Telegram:disableProvisioningProfiles
+          build --//Telegram:disableExtensions
+          build --jobs=2
+          CI
+          xcrun simctl list --json > "$RUNNER_TEMP/available-simulators.json"
+          python3 - <<'PY'
+          import json, os, re
+          from pathlib import Path
+          listing = json.loads((Path(os.environ["RUNNER_TEMP"]) / "available-simulators.json").read_text())
+          runtimes = [r["version"] for r in listing["runtimes"]
+                      if r.get("isAvailable") and "SimRuntime.iOS-" in r.get("identifier", "")]
+          runners = {d["name"] for d in listing["devicetypes"]}
+          if not runtimes or "iPhone 17" not in runners:
+              raise SystemExit("CI image does not have an iOS runtime and the iPhone 17 device type.")
+          selected = max(runtimes, key=lambda version: tuple(int(n) for n in version.split(".")))
+          target = Path("submodules/TelegramUI/Components/TabBarLayout/BUILD")
+          original = target.read_text()
+          updated, matches = re.subn(r'(os_version = ")[0-9.]+(")', lambda m: m[1]+selected+m[2], original)
+          if matches != 1:
+              raise SystemExit("The tab bar test runner declaration has changed.")
+          target.write_text(updated)
+          print("Tab bar test target: iPhone 17 / iOS " + selected)
+          PY
       - name: Build for Apple Silicon simulator
         run: |
           python3 -u build-system/Make/Make.py build \
