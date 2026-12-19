@@ -6,6 +6,16 @@ import TabBarLayout
 final class TabBarItemsLayoutTests: XCTestCase {
     // Horizontal regular: today's algorithm, pinned before TabBarComponent switches to it.
 
+    func testClassicPortraitBarKeepsWidthsAndMinimumTouchHeight() {
+        let titles: [CGFloat] = [32.0, 42.0, 46.0, 48.0]
+        let normal = tabBarSystemItemsLayout(fittedItemWidths: titles, availableLength: 300.0, hasAccessory: true, scale: 3.0)
+        let classic = tabBarSystemItemsLayout(fittedItemWidths: titles, availableLength: 300.0, hasAccessory: true, scale: 3.0, classicAppearance: true)
+        XCTAssertEqual(normal.size.height, 62.0)
+        XCTAssertEqual(classic.size.height, 52.0)
+        XCTAssertEqual(normal.itemFrames.map { $0.width }, classic.itemFrames.map { $0.width })
+        XCTAssertTrue(classic.itemFrames.allSatisfy { $0.height >= 44.0 })
+    }
+
     func test_horizontalRegular_equalLengthsWhenEveryItemFits() {
         // 500 - 8 = 492 over four items = 123 each; every unbound width is <= 123.
         let result = tabBarItemsLayout(axis: .horizontal, isCompact: false, unboundItemWidths: [60.0, 70.0, 80.0, 90.0], availableLength: 500.0)

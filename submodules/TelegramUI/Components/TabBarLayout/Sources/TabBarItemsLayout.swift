@@ -82,6 +82,8 @@ public func tabBarItemsLayout(axis: TabBarAxis, isCompact: Bool, unboundItemWidt
 
 /// The bar's thickness in the system layout (UIKit's `platterMinorDimension`, iOS 27 compact metrics).
 public let tabBarSystemBarThickness: CGFloat = 62.0
+/// Flat portrait bar; retains 44pt touch targets and the original minimum item width.
+public let tabBarClassicBarThickness: CGFloat = 52.0
 /// A system-layout item's size across the bar and its minimum length along it (`minimumItemPrimaryDimension`).
 public let tabBarSystemItemThickness: CGFloat = 54.0
 
@@ -94,10 +96,11 @@ public let tabBarSystemItemThickness: CGFloat = 54.0
 /// past its content into its neighbours' gaps, and the first and last end `tabBarInnerInset` inside the bar.
 /// Lengths are not rounded, as UIKit does not round them. `hasAccessory` (UIKit's hosted search or accessory
 /// element) makes any count lay out like four or more.
-public func tabBarSystemItemsLayout(fittedItemWidths: [CGFloat], availableLength: CGFloat, hasAccessory: Bool, scale: CGFloat = UIScreenScale) -> TabBarItemsLayout {
+public func tabBarSystemItemsLayout(fittedItemWidths: [CGFloat], availableLength: CGFloat, hasAccessory: Bool, scale: CGFloat = UIScreenScale, classicAppearance: Bool = false) -> TabBarItemsLayout {
+    let thickness = classicAppearance ? tabBarClassicBarThickness : tabBarSystemBarThickness
     let count = fittedItemWidths.count
     if count == 0 {
-        return TabBarItemsLayout(size: CGSize(width: tabBarInnerInset * 2.0, height: tabBarSystemBarThickness), itemFrames: [])
+        return TabBarItemsLayout(size: CGSize(width: tabBarInnerInset * 2.0, height: thickness), itemFrames: [])
     }
     let roundToScale: (CGFloat) -> CGFloat = { value in
         return floor(value * scale + 0.5) / scale
@@ -174,10 +177,10 @@ public func tabBarSystemItemsLayout(fittedItemWidths: [CGFloat], availableLength
     var itemFrames: [CGRect] = []
     var position = contentInset
     for length in itemLengths {
-        itemFrames.append(CGRect(x: position - outset, y: tabBarInnerInset, width: length + outset * 2.0, height: tabBarSystemItemThickness))
+        itemFrames.append(CGRect(x: position - outset, y: tabBarInnerInset, width: length + outset * 2.0, height: thickness - tabBarInnerInset * 2.0))
         position += length + gap
     }
-    return TabBarItemsLayout(size: CGSize(width: barLength, height: tabBarSystemBarThickness), itemFrames: itemFrames)
+    return TabBarItemsLayout(size: CGSize(width: barLength, height: thickness), itemFrames: itemFrames)
 }
 
 /// The lens's selection rect in the bar's coordinates: the dragged position, else the selected item grown

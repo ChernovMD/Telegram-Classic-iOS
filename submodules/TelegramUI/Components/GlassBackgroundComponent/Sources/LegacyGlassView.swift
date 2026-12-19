@@ -106,7 +106,7 @@ final class LegacyGlassView: UIView {
     
     override init(frame: CGRect) {
         self.backdropLayerDelegate = BackdropLayerDelegate()
-        self.backdropLayer = createBackdropLayer()
+        self.backdropLayer = GlassBackgroundView.useClassicAppearance ? nil : createBackdropLayer()
         
         super.init(frame: frame)
         
@@ -138,11 +138,7 @@ final class LegacyGlassView: UIView {
         }
         self.params = params
         
-        guard let backdropLayer = self.backdropLayer else {
-            return
-        }
-        
-        if previousParams?.style != style {
+        if let backdropLayer = self.backdropLayer, previousParams?.style != style {
             if let blurFilter = CALayer.blur(), let colorMatrixFilter = CALayer.colorMatrix() {
                 switch style {
                 case .clear:
@@ -192,6 +188,9 @@ final class LegacyGlassView: UIView {
             }
             transition.setFrame(layer: maskLayer, frame: CGRect(origin: CGPoint(), size: size))
             transition.setShapeLayerPath(layer: maskLayer, path: GlassBackgroundView.generateRoundedRectPath(size: size, cornerRadii: cornerRadii))
+        }
+        guard let backdropLayer = self.backdropLayer else {
+            return
         }
         transition.setFrame(layer: backdropLayer, frame: CGRect(origin: CGPoint(), size: size))
         

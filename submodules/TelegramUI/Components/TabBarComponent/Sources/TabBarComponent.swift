@@ -906,7 +906,7 @@ public final class TabBarComponent: Component {
             // The search button is as tall as the bar.
             let barHeight: CGFloat
             if isSystemLayout {
-                barHeight = tabBarSystemBarThickness
+                barHeight = GlassBackgroundView.useClassicAppearance ? tabBarClassicBarThickness : tabBarSystemBarThickness
             } else if component.isCompact {
                 barHeight = tabBarCompactBarThickness
             } else {
@@ -952,7 +952,7 @@ public final class TabBarComponent: Component {
             }
             let itemsLayout: TabBarItemsLayout
             if isSystemLayout {
-                itemsLayout = tabBarSystemItemsLayout(fittedItemWidths: titleWidths, availableLength: availableLength, hasAccessory: search != nil)
+                itemsLayout = tabBarSystemItemsLayout(fittedItemWidths: titleWidths, availableLength: availableLength, hasAccessory: search != nil, classicAppearance: GlassBackgroundView.useClassicAppearance)
             } else {
                 itemsLayout = tabBarItemsLayout(axis: component.axis, isCompact: component.isCompact, unboundItemWidths: titleWidths.map { $0 + 10.0 * 2.0 }, availableLength: availableLength)
             }
