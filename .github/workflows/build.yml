@@ -54,6 +54,16 @@ jobs:
           build --//Telegram:disableExtensions
           build --jobs=2
           CI
+      - name: Build for Apple Silicon simulator
+        run: |
+          python3 -u build-system/Make/Make.py build \
+            --configurationPath="$RUNNER_TEMP/simulator-only.json" \
+            --xcodeManagedCodesigning \
+            --configuration=debug_sim_arm64 \
+            --buildNumber="$GITHUB_RUN_NUMBER"
+      - name: Select an available iOS test runtime
+        shell: bash
+        run: |
           xcrun simctl list --json > "$RUNNER_TEMP/available-simulators.json"
           python3 - <<'PY'
           import json, os, re
@@ -67,19 +77,12 @@ jobs:
           selected = max(runtimes, key=lambda version: tuple(int(n) for n in version.split(".")))
           target = Path("submodules/TelegramUI/Components/TabBarLayout/BUILD")
           original = target.read_text()
-          updated, matches = re.subn(r'(os_version = ")[0-9.]+(")', lambda m: m[1]+selected+m[2], original)
+          updated, matches = re.subn(r'(^[ \t]+os_version[ \t]*=[ \t]*")[0-9.]+(")', lambda m: m[1]+selected+m[2], original, flags=re.MULTILINE)
           if matches != 1:
               raise SystemExit("The tab bar test runner declaration has changed.")
           target.write_text(updated)
           print("Tab bar test target: iPhone 17 / iOS " + selected)
           PY
-      - name: Build for Apple Silicon simulator
-        run: |
-          python3 -u build-system/Make/Make.py build \
-            --configurationPath="$RUNNER_TEMP/simulator-only.json" \
-            --xcodeManagedCodesigning \
-            --configuration=debug_sim_arm64 \
-            --buildNumber="$GITHUB_RUN_NUMBER"
       - name: Check compact tab layout
         run: |
           python3 -u build-system/Make/Make.py test \
