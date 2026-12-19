@@ -1,6 +1,11 @@
 name: Classic iOS simulator
 on:
   workflow_dispatch:
+  push:
+    branches: [master]
+    paths:
+      - '.gitmodules'
+      - '.github/workflows/build.yml'
 permissions:
   contents: read
 jobs:
