@@ -1,0 +1,75 @@
+name: Classic iPhone build check
+on:
+  workflow_dispatch:
+  push:
+    branches: [master]
+    paths:
+      - '.gitmodules'
+      - '.github/workflows/device-build.yml'
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: xcode-27
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - name: Check Xcode and create a device-check configuration
+        shell: bash
+        run: |
+          set -euo pipefail
+          expected=$(python3 -c 'import json; print(json.load(open("versions.json"))["xcode"])')
+          candidate="/Applications/Xcode_${expected}.app/Contents/Developer"
+          if [[ -d "$candidate" ]]; then
+            echo "DEVELOPER_DIR=$candidate" >> "$GITHUB_ENV"
+            export DEVELOPER_DIR="$candidate"
+          fi
+          xcodebuild -version
+          test "$(xcodebuild -version | awk 'NR==1 {print $2}')" = "$expected"
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          config = json.loads(Path("build-system/template_minimal_development_configuration.json").read_text())
+          config.update(bundle_id="io.github.chernovmd.classic", team_id="0000000000",
+                        api_id="0", api_hash="0" * 32, is_internal_build="false",
+                        app_specific_url_scheme="classic-sim")
+          (Path(os.environ["RUNNER_TEMP"]) / "device-check.json").write_text(json.dumps(config))
+          PY
+      - name: Preflight local-signing build settings
+        shell: bash
+        run: |
+          set -euo pipefail
+          df -h .
+          git submodule status --recursive | tee "$RUNNER_TEMP/submodules.txt"
+          if grep -Eq '^[-+U]' "$RUNNER_TEMP/submodules.txt"; then
+            echo "::error::A Git submodule is missing or not at its pinned revision."
+            exit 1
+          fi
+          # Compile/package only. The output cannot install without a valid Apple signature and profile.
+          cat >> .bazelrc <<'CI'
+          build --//Telegram:disableProvisioningProfiles
+          build --//Telegram:disableExtensions
+          build --jobs=2
+          CI
+      - name: Compile for a physical iPhone (no distribution signature)
+        run: |
+          python3 -u build-system/Make/Make.py build \
+            --configurationPath="$RUNNER_TEMP/device-check.json" \
+            --xcodeManagedCodesigning \
+            --configuration=debug_arm64 \
+            --buildNumber="$GITHUB_RUN_NUMBER"
+      - name: Verify the package targets iOS devices
+        shell: bash
+        run: |
+          set -euo pipefail
+          ipa=bazel-bin/Telegram/Telegram.ipa
+          test -s "$ipa"
+          binary="$RUNNER_TEMP/Telegram-device"
+          unzip -p "$ipa" 'Payload/Telegram.app/Telegram' > "$binary"
+          test -s "$binary"
+          xcrun vtool -show-build "$binary" | tee "$RUNNER_TEMP/device-platform.txt"
+          grep -Eq '^[[:space:]]*platform[[:space:]]+IOS[[:space:]]*$' "$RUNNER_TEMP/device-platform.txt"
+          ls -lh "$ipa"
