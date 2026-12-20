@@ -98,8 +98,7 @@ jobs:
           test -s "$binary"
           xcrun vtool -show-build "$binary" | tee "$RUNNER_TEMP/device-platform.txt"
           grep -Eq '^[[:space:]]*platform[[:space:]]+IOS[[:space:]]*$' "$RUNNER_TEMP/device-platform.txt"
-          if unzip -Z1 "$ipa" | grep -E '^Payload/[^/]+\.app/embedded\.mobileprovision
- > /dev/null; then
+          if unzip -Z1 "$ipa" | grep -E '^Payload/[^/]+\.app/embedded\.mobileprovision$' > /dev/null; then
             echo "::error::Unsigned artifact unexpectedly includes a device profile."
             exit 1
           fi
