@@ -48,10 +48,36 @@ jobs:
             echo "::error::A Git submodule is missing or not at its pinned revision."
             exit 1
           fi
-          # Compile/package only. The output cannot install without a valid Apple signature and profile.
+          # Defer signing to the developer. This cannot produce an installable package.
+          # The pinned fork of rules_apple supports suppressing signing, but unconditionally
+          # attaches an embedded-profile action for iOS app targets. Do not attach that
+          # packaging action only for our explicitly unsigned build with no profile input.
+          python3 - <<'PY'
+          from pathlib import Path
+          path = Path("build-system/bazel-rules/rules_apple/apple/internal/ios_rules.bzl")
+          data = path.read_text()
+          start = data.index("def _ios_application_impl(")
+          end = data.index("\ndef ", start + 1)
+          main = data[start:end]
+          before = """    if platform_prerequisites.platform.is_device:
+                  processor_partials.append(
+                      partials.provisioning_profile_partial(
+                          actions = actions,
+                          profile_artifact = provisioning_profile,
+                          rule_label = label,
+                      ),
+                  )"""
+          after = before.replace("if platform_prerequisites.platform.is_device:", """if platform_prerequisites.platform.is_device and (
+                  provisioning_profile or "disable_legacy_signing" not in features
+              ):""")
+          if main.count(before) != 1:
+              raise SystemExit("Pinned iOS application packaging rule has changed.")
+          path.write_text(data[:start] + main.replace(before, after, 1) + data[end:])
+          PY
           cat >> .bazelrc <<'CI'
           build --//Telegram:disableProvisioningProfiles
           build --//Telegram:disableExtensions
+          build --features=disable_legacy_signing
           build --jobs=2
           CI
       - name: Compile for a physical iPhone (no distribution signature)
@@ -72,4 +98,9 @@ jobs:
           test -s "$binary"
           xcrun vtool -show-build "$binary" | tee "$RUNNER_TEMP/device-platform.txt"
           grep -Eq '^[[:space:]]*platform[[:space:]]+IOS[[:space:]]*$' "$RUNNER_TEMP/device-platform.txt"
+          if unzip -Z1 "$ipa" | grep -E '^Payload/[^/]+\.app/embedded\.mobileprovision
+ > /dev/null; then
+            echo "::error::Unsigned artifact unexpectedly includes a device profile."
+            exit 1
+          fi
           ls -lh "$ipa"
